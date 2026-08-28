@@ -68,16 +68,60 @@ $Services = @(
 #  Helpers
 # ---------------------------------------------------------------
 
+function Toggle-TamperProtection {
+    param([bool]$Enable)
+
+    if ($Enable) {
+        Write-Host "`n  Turning ON Tamper Protection..." -ForegroundColor Yellow
+        try {
+            Set-MpPreference -DisableTamperProtection $false -ErrorAction Stop
+            Write-Host "  Tamper Protection: ON" -ForegroundColor Green
+        } catch {
+            Write-Host "  Failed: $($_.Exception.Message)" -ForegroundColor Red
+            Write-Host "  (Try enabling manually in Windows Security -> Manage settings)" -ForegroundColor DarkGray
+        }
+    } else {
+        Write-Host "`n  Turning OFF Tamper Protection..." -ForegroundColor Yellow
+        try {
+            Set-MpPreference -DisableTamperProtection $true -ErrorAction Stop
+            Write-Host "  Tamper Protection: OFF" -ForegroundColor Green
+        } catch {
+            Write-Host "  Failed: $($_.Exception.Message)" -ForegroundColor Red
+            Write-Host "  (Try disabling manually in Windows Security -> Manage settings)" -ForegroundColor DarkGray
+        }
+    }
+    Pause-ForKey
+}
+
 function Show-Banner {
     Clear-Host
     Write-Host ""
-    Write-Host "  +========================================================+" -ForegroundColor Cyan
-    Write-Host "  |                                                        |" -ForegroundColor Cyan
-    Write-Host ("  |   {0} v{1}                                |" -f $AppTitle, $Version) -ForegroundColor Cyan
-    Write-Host "  |   Microsoft Defender and Performance Control           |" -ForegroundColor Cyan
-    Write-Host "  |                                                        |" -ForegroundColor Cyan
-    Write-Host "  +========================================================+" -ForegroundColor Cyan
+    Write-Host "  ██╗    ██╗██╗███╗   ██╗██████╗ ██████╗  ██████╗ ████████╗███████╗ ██████╗████████╗" -ForegroundColor Cyan
+    Write-Host "  ██║    ██║██║████╗  ██║██╔══██╗██╔══██╗██╔═══██╗╚══██╔══╝██╔════╝██╔════╝╚══██╔══╝" -ForegroundColor Cyan
+    Write-Host "  ██║ █╗ ██║██║██╔██╗ ██║██████╔╝██████╔╝██║   ██║   ██║   █████╗  ██║        ██║   " -ForegroundColor Cyan
+    Write-Host "  ██║███╗██║██║██║╚██╗██║██╔═══╝ ██╔══██╗██║   ██║   ██║   ██╔══╝  ██║        ██║   " -ForegroundColor Cyan
+    Write-Host "  ╚███╔███╔╝██║██║ ╚████║██║     ██║  ██║╚██████╔╝   ██║   ███████╗╚██████╗   ██║   " -ForegroundColor Cyan
+    Write-Host "   ╚══╝╚══╝ ╚═╝╚═╝  ╚═══╝╚═╝     ╚═╝  ╚═╝ ╚═════╝    ╚═╝   ╚══════╝ ╚═════╝   ╚═╝   " -ForegroundColor Cyan
+    Write-Host "                                                                    STOPPER v1.0    " -ForegroundColor Magenta
     Write-Host ""
+    Write-Host "  [ Microsoft Defender & Performance Control | Requires Administrator rights ]" -ForegroundColor DarkGray
+    Write-Host ""
+}
+
+function Show-Spinner {
+    param([string]$Message, [int]$DelayMs = 300)
+    $frames = @("|", "/", "-", "\\")
+    $i = 0
+    $sw = [System.Diagnostics.Stopwatch]::StartNew()
+    while ($sw.ElapsedMilliseconds -lt $DelayMs) {
+        $frame = $frames[$i % $frames.Length]
+        Write-Host ("  {0} {1}" -f $frame, $Message) -NoNewline -ForegroundColor DarkYellow
+        $i++
+        Start-Sleep -Milliseconds 80
+        Write-Host ("`r" + (" " * ($Message.Length + 4))) -NoNewline
+    }
+    Write-Host "`r" + (" " * ($Message.Length + 4)) -NoNewline
+    Write-Host "  [Done] " + $Message -ForegroundColor Green
 }
 
 function Pause-ForKey {
@@ -108,29 +152,50 @@ function Get-ServiceStatusColor {
 
 function Show-CurrentStatus {
     Write-Host "`n  Current Service Status:" -ForegroundColor DarkYellow
+
+    # Fetch all services once for massive performance improvement
+    $allWmiServices = Get-CimInstance -ClassName Win32_Service -ErrorAction SilentlyContinue | Group-Object -AsHashTable -AsString -Property Name
+    $allPsServices = Get-Service -ErrorAction SilentlyContinue | Group-Object -AsHashTable -AsString -Property Name
+
+    $svcInfo = @{}
+    foreach ($svc in $Services) {
+        $s = $allPsServices[$svc.Name]
+        if ($s) {
+            # In case Group-Object returns an array for some weird reason, grab the first item
+            if ($s -is [array]) { $s = $s[0] }
+            $statusStr = [string]$s.Status
+            $statusColor = Get-ServiceStatusColor -Status $statusStr
+            
+            $wmiSvc = $allWmiServices[$svc.Name]
+            if ($wmiSvc -is [array]) { $wmiSvc = $wmiSvc[0] }
+            $startupStr = if ($wmiSvc -and $wmiSvc.StartMode) { $wmiSvc.StartMode } else { "N/A" }
+        }
+        else {
+            $statusStr = "Not Found"
+            $statusColor = "Gray"
+            $startupStr = "N/A"
+        }
+
+        $svcInfo[$svc.Name] = @{
+            Display = $svc.Display
+            Status  = $statusStr
+            Color   = $statusColor
+            Startup = $startupStr
+        }
+    }
+
     Write-Host "  +---------------------------+----------+----------+" -ForegroundColor DarkGray
     Write-Host "  | Service                   | Status   | Start    |" -ForegroundColor DarkGray
     Write-Host "  +---------------------------+----------+----------+" -ForegroundColor DarkGray
 
     foreach ($svc in $Services) {
-        try {
-            $s = Get-Service -Name $svc.Name -ErrorAction Stop
-            $statusColor = Get-ServiceStatusColor -Status $s.Status
-            $startup = (Get-CimInstance -ClassName Win32_Service -Filter "Name='$($svc.Name)'" -ErrorAction SilentlyContinue).StartMode
-            if (-not $startup) { $startup = "N/A" }
+        $info = $svcInfo[$svc.Name]
+        $displayName = $info.Display
+        if ($displayName.Length -gt 25) { $displayName = $displayName.Substring(0, 22) + "..." }
 
-            $displayName = $svc.Display
-            if ($displayName.Length -gt 25) { $displayName = $displayName.Substring(0, 22) + "..." }
-
-            Write-Host ("  | " + $displayName.PadRight(25) + " | ") -NoNewline
-            Write-Host $s.Status.PadRight(8) -NoNewline -ForegroundColor $statusColor
-            Write-Host (" | " + $startup.PadRight(8) + " |") -ForegroundColor DarkGray
-        }
-        catch {
-            $displayName = $svc.Display
-            if ($displayName.Length -gt 25) { $displayName = $displayName.Substring(0, 22) + "..." }
-            Write-Host ("  | " + $displayName.PadRight(25) + " | Not Found | N/A       |") -ForegroundColor DarkGray
-        }
+        Write-Host ("  | " + $displayName.PadRight(25) + " | ") -NoNewline
+        Write-Host $info.Status.PadRight(8) -NoNewline -ForegroundColor $info.Color
+        Write-Host (" | " + $info.Startup.PadRight(8) + " |") -ForegroundColor DarkGray
     }
     Write-Host "  +---------------------------+----------+----------+" -ForegroundColor DarkGray
     Write-Host ""
@@ -168,14 +233,15 @@ function Stop-DefenderServices {
     Write-Host "    * Disable Xbox Live and gaming services" -ForegroundColor Yellow
     Write-Host ""
 
-    $confirm = Read-Host "  Type YES to confirm you want to stop ALL services"
-    if ($confirm -ne 'YES') {
+    $confirm = Read-Host "  Type Y or YES to confirm you want to stop ALL services"
+    if ($confirm -notmatch '^(yes|y)$') {
         Write-Host "  Cancelled." -ForegroundColor Gray
         Pause-ForKey
         return
     }
 
     Write-Host "`n  Stopping services..." -ForegroundColor Yellow
+    Show-Spinner -Message "Preparing..." -DelayMs 500
     $stopped = @()
     $already = @()
     $skipped = @()
@@ -190,7 +256,7 @@ function Stop-DefenderServices {
         }
 
         try {
-            Write-Host ("  [+] {0}" -f $svc.Display) -NoNewline
+            Write-Host ("  [→] {0}" -f $svc.Display) -NoNewline -ForegroundColor DarkYellow
             Set-Service -Name $svc.Name -StartupType Disabled -ErrorAction SilentlyContinue
 
             if ($service.Status -ne "Stopped") {
@@ -244,6 +310,7 @@ function Start-DefenderServices {
     Show-CurrentStatus
 
     Write-Host "  Starting all services and restoring defaults..." -ForegroundColor Yellow
+    Show-Spinner -Message "Restoring services..." -DelayMs 500
     $started = @()
     $already = @()
     $skipped = @()
@@ -258,7 +325,7 @@ function Start-DefenderServices {
         }
 
         try {
-            Write-Host ("  [+] {0}" -f $svc.Display) -NoNewline
+            Write-Host ("  [→] {0}" -f $svc.Display) -NoNewline -ForegroundColor DarkYellow
             Set-Service -Name $svc.Name -StartupType Automatic -ErrorAction SilentlyContinue
 
             if ($service.Status -ne "Running") {
@@ -309,19 +376,34 @@ try {
     while ($keepRunning) {
         Show-Banner
 
-        $runningCount = ($Services | ForEach-Object { Get-Service -Name $_.Name -ErrorAction SilentlyContinue } | Where-Object { $_.Status -eq "Running" }).Count
-        $stoppedCount = $Services.Count - $runningCount
-        Write-Host ("  Services: {0} total | {1} running | {2} stopped" -f $Services.Count, $runningCount, $stoppedCount) -ForegroundColor DarkYellow
+        $runningCount = 0
+        $stoppedCount = 0
+        $missingCount = 0
+        foreach ($svc in $Services) {
+            $service = Get-Service -Name $svc.Name -ErrorAction SilentlyContinue
+            if (-not $service) {
+                $missingCount++
+            } elseif ($service.Status -eq "Running") {
+                $runningCount++
+            } else {
+                $stoppedCount++
+            }
+        }
+        
+        Write-Host ("  Services: {0} total | {1} running | {2} stopped | {3} not installed" -f $Services.Count, $runningCount, $stoppedCount, $missingCount) -ForegroundColor DarkYellow
         Write-Host ""
 
         Write-Host "  Select an option:" -ForegroundColor Cyan
+        Write-Host "  -------------------------------------------" -ForegroundColor DarkGray
         Write-Host "    [1] Stop  all services (disable Defender + performance boost)" -ForegroundColor Yellow
         Write-Host "    [2] Start all services (restore Defender + defaults)"         -ForegroundColor Green
         Write-Host "    [3] Show current service status"                              -ForegroundColor Blue
-        Write-Host "    [4] Exit"                                                    -ForegroundColor Gray
+        Write-Host "    [4] Turn OFF Tamper Protection"                               -ForegroundColor Magenta
+        Write-Host "    [5] Turn ON  Tamper Protection"                               -ForegroundColor Magenta
+        Write-Host "    [6] Exit"                                                     -ForegroundColor Gray
         Write-Host ""
 
-        $choice = Read-Host "  Choose (1-4)"
+        $choice = Read-Host "  Choose (1-6)"
 
         switch ($choice) {
             "1" { Stop-DefenderServices }
@@ -331,12 +413,14 @@ try {
                 Show-CurrentStatus
                 Pause-ForKey
             }
-            "4" {
+            "4" { Toggle-TamperProtection -Enable $false }
+            "5" { Toggle-TamperProtection -Enable $true }
+            "6" {
                 Write-Host "`n  Goodbye! Remember to re-enable Defender when done." -ForegroundColor Cyan
                 $keepRunning = $false
             }
             default {
-                Write-Host "`n  Invalid selection. Please choose 1-4." -ForegroundColor Red
+                Write-Host "`n  Invalid selection. Please choose 1-6." -ForegroundColor Red
                 Pause-ForKey
             }
         }
