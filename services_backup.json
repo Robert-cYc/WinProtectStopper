@@ -1,0 +1,74 @@
+﻿{
+    "RetailDemo":  {
+                       "State":  "Stopped",
+                       "StartMode":  "Disabled"
+                   },
+    "dmwappushservice":  {
+                             "State":  "Stopped",
+                             "StartMode":  "Disabled"
+                         },
+    "bthserv":  {
+                    "State":  "Stopped",
+                    "StartMode":  "Disabled"
+                },
+    "Spooler":  {
+                    "State":  "Stopped",
+                    "StartMode":  "Disabled"
+                },
+    "FontCache":  {
+                      "State":  "Stopped",
+                      "StartMode":  "Disabled"
+                  },
+    "XblGameSave":  {
+                        "State":  "Stopped",
+                        "StartMode":  "Disabled"
+                    },
+    "WinDefend":  {
+                      "State":  "Running",
+                      "StartMode":  "Auto"
+                  },
+    "XblAuthManager":  {
+                           "State":  "Stopped",
+                           "StartMode":  "Disabled"
+                       },
+    "WMPNetworkSvc":  {
+                          "State":  "Stopped",
+                          "StartMode":  "Disabled"
+                      },
+    "WaaSMedicSvc":  {
+                         "State":  "Stopped",
+                         "StartMode":  "Unknown"
+                     },
+    "DoSvc":  {
+                  "State":  "Stopped",
+                  "StartMode":  "Auto"
+              },
+    "BITS":  {
+                 "State":  "Running",
+                 "StartMode":  "Auto"
+             },
+    "SysMain":  {
+                    "State":  "Stopped",
+                    "StartMode":  "Disabled"
+                },
+    "wuauserv":  {
+                     "State":  "Running",
+                     "StartMode":  "Manual"
+                 },
+    "WSearch":  {
+                    "State":  "Running",
+                    "StartMode":  "Disabled"
+                },
+    "DiagTrack":  {
+                      "State":  "Stopped",
+                      "StartMode":  "Disabled"
+                  },
+    "Sense":  {
+                  "State":  "Stopped",
+                  "StartMode":  "Manual"
+              },
+    "XboxNetApiSvc":  {
+                          "State":  "Stopped",
+                          "StartMode":  "Disabled"
+                      }
+}
